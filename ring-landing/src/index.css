@@ -1,0 +1,179 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Bebas Neue", Impact, sans-serif;
+  --font-hand: "Caveat", cursive;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+
+  --color-ring-black: #0a0708;
+  --color-ring-crimson: #e11d2e;
+  --color-ring-ash: #8a8a8f;
+  --color-act2-blue: #09132b;
+  --color-act2-orange: #f97316;
+  --color-act2-yellow: #eab308;
+  --color-act3-sunflower: #fbbf24;
+  --color-act3-fuchsia: #e879f9;
+  --color-act3-turquoise: #2dd4bf;
+}
+
+:root {
+  /* Default: Acto I — Caída */
+  --act-bg: #0a0708;
+  --act-surface: #140d10;
+  --act-surface-elevated: #1d1216;
+  --act-accent: #e11d2e;
+  --act-accent-glow: rgba(225, 29, 46, 0.42);
+  --act-secondary: #8a8a8f;
+  --act-tertiary: #e11d2e;
+  --act-text: #f4f1f2;
+  --act-text-muted: #b0acb1;
+  --act-border: rgba(225, 29, 46, 0.28);
+  --act-ring-crimson: #e11d2e;
+}
+
+[data-act="1"] {
+  --act-bg: #0a0708;
+  --act-surface: #140d10;
+  --act-surface-elevated: #1d1216;
+  --act-accent: #e11d2e;
+  --act-accent-glow: rgba(225, 29, 46, 0.42);
+  --act-secondary: #8a8a8f;
+  --act-tertiary: #e11d2e;
+  --act-text: #f4f1f2;
+  --act-text-muted: #b0acb1;
+  --act-border: rgba(225, 29, 46, 0.28);
+}
+
+[data-act="2"] {
+  --act-bg: #09132b;
+  --act-surface: #101f42;
+  --act-surface-elevated: #162954;
+  --act-accent: #f97316;
+  --act-accent-glow: rgba(249, 115, 22, 0.4);
+  --act-secondary: #eab308;
+  --act-tertiary: #e11d2e;
+  --act-text: #f8fafc;
+  --act-text-muted: #cbd5e1;
+  --act-border: rgba(249, 115, 22, 0.34);
+}
+
+[data-act="3"] {
+  --act-bg: #141322;
+  --act-surface: #1e1b30;
+  --act-surface-elevated: #27233d;
+  --act-accent: #fbbf24;
+  --act-accent-glow: rgba(251, 191, 36, 0.38);
+  --act-secondary: #2dd4bf;
+  --act-tertiary: #e879f9;
+  --act-text: #fefce8;
+  --act-text-muted: #cbd5e1;
+  --act-border: rgba(45, 212, 191, 0.34);
+}
+
+html {
+  background-color: var(--act-bg);
+  color: var(--act-text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background-color: var(--act-bg);
+  color: var(--act-text);
+  transition:
+    background-color 700ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 500ms ease;
+  overflow-x: hidden;
+}
+
+/* Accessible focus ring */
+:focus-visible {
+  outline: 2px solid var(--act-accent);
+  outline-offset: 3px;
+}
+
+/* Display typography helper */
+.font-display-blade {
+  font-family: var(--font-display);
+  letter-spacing: 0.05em;
+  line-height: 0.95;
+}
+
+.font-ring-hand {
+  font-family: var(--font-hand);
+}
+
+/* Crimson / accent flash hover button (animates only transform & opacity) */
+.btn-crimson-flash {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.btn-crimson-flash::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.28) 50%,
+    transparent 80%
+  );
+  transform: translateX(-120%) skewX(-18deg);
+  opacity: 0;
+  transition:
+    transform 520ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 320ms ease;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.btn-crimson-flash:hover::after,
+.btn-crimson-flash:focus-visible::after {
+  transform: translateX(120%) skewX(-18deg);
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  body,
+  .btn-crimson-flash::after,
+  .void-glitch-layer {
+    transition-duration: 0.01ms !important;
+    animation: none !important;
+  }
+}
+
+@keyframes void-glitch {
+  0%, 88%, 100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0.12;
+  }
+  90% {
+    transform: translate3d(-4px, 1px, 0);
+    opacity: 0.38;
+  }
+  92% {
+    transform: translate3d(4px, -1px, 0);
+    opacity: 0.22;
+  }
+  94% {
+    transform: translate3d(-2px, 0, 0);
+    opacity: 0.42;
+  }
+  96% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0.12;
+  }
+}
+
+.void-glitch-layer {
+  animation: void-glitch 6s infinite steps(1, end);
+}
