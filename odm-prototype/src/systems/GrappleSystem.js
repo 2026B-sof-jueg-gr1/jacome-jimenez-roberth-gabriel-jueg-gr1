@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { movementConfig as cfg } from "../config/movementConfig.js";
+import { gameData } from "../config/gameData.js";
 
 export default class GrappleSystem {
   constructor(scene, player) {
@@ -55,9 +56,9 @@ export default class GrappleSystem {
       // Distancia entre el jugador y el anclaje
       const playerDistance = Phaser.Math.Distance.Between(this.player.x, this.player.y, anchor.x, anchor.y);
 
-      // Se aumentó la tolerancia a 120px para que enganchar al hacer clic cerca sea más accesible
+      // Se aumentó la tolerancia para que enganchar al hacer clic cerca sea más accesible
       if (
-        distance < 120 &&
+        distance < gameData.grapple.targetTolerance &&
         playerDistance <= (cfg.grappleRange || 800) &&
         playerDistance < bestDistance
       ) {
@@ -99,12 +100,15 @@ export default class GrappleSystem {
       const ny = dy / distance;
 
       // Fuerza de atracción hacia el anclaje mientras se mantiene presionado el botón
-      const pullForce = 900;
+      const pullForce = gameData.grapple.pullForce;
       this.player.vx += nx * pullForce * dt;
       this.player.vy += ny * pullForce * dt;
 
-      // Reducción progresiva de la longitud del cable (efecto carrete/tracción del ODM)
-      cable.length = Math.max(30, cable.length - 200 * dt);
+      // Reducción progresiva de la longitud del brazo elástico
+      cable.length = Math.max(
+        gameData.grapple.minLength,
+        cable.length - gameData.grapple.reelSpeed * dt
+      );
 
       // Restricción física del cable
       if (distance > cable.length) {
@@ -125,21 +129,46 @@ export default class GrappleSystem {
   draw() {
     this.graphics.clear();
 
+    const crimson = gameData.palette.crimsonHex;
+    const bone = gameData.palette.boneHex;
+
     this.cables.forEach((cable, index) => {
       if (!cable) return;
 
-      const color = index === 0 ? 0x66eaff : 0xffd166;
+      const dx = cable.anchor.x - this.player.x;
+      const dy = cable.anchor.y - this.player.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const nx = -dy / dist;
+      const ny = dx / dist;
+      const side = index === 0 ? -1 : 1;
 
-      this.graphics.lineStyle(2, color, 0.95);
-      this.graphics.lineBetween(
-        this.player.x,
-        this.player.y,
-        cable.anchor.x,
-        cable.anchor.y
-      );
+      // Brazo elástico carmesí con ligera curvatura orgánica
+      const midX = (this.player.x + cable.anchor.x) / 2 + nx * side * Math.min(18, dist * 0.06);
+      const midY = (this.player.y + cable.anchor.y) / 2 + ny * side * Math.min(18, dist * 0.06);
 
-      this.graphics.fillStyle(color, 1);
+      // Halo exterior carmesí
+      this.graphics.lineStyle(5, crimson, 0.35);
+      this.graphics.beginPath();
+      this.graphics.moveTo(this.player.x, this.player.y);
+      this.graphics.lineTo(midX, midY);
+      this.graphics.lineTo(cable.anchor.x, cable.anchor.y);
+      this.graphics.strokePath();
+
+      // Núcleo del brazo elástico carmesí
+      this.graphics.lineStyle(2.5, crimson, 0.95);
+      this.graphics.beginPath();
+      this.graphics.moveTo(this.player.x, this.player.y);
+      this.graphics.lineTo(midX, midY);
+      this.graphics.lineTo(cable.anchor.x, cable.anchor.y);
+      this.graphics.strokePath();
+
+      // Garra en el punto de anclaje
+      this.graphics.fillStyle(0x0a0708, 1);
       this.graphics.fillCircle(cable.anchor.x, cable.anchor.y, 5);
+      this.graphics.lineStyle(2, crimson, 1);
+      this.graphics.strokeCircle(cable.anchor.x, cable.anchor.y, 5);
+      this.graphics.fillStyle(bone, 0.9);
+      this.graphics.fillCircle(cable.anchor.x, cable.anchor.y, 2);
     });
   }
 

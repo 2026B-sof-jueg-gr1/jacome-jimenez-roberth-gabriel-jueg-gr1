@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import { gameData } from "../config/gameData.js";
 
 export default class MainMenuScene extends Phaser.Scene {
   constructor() {
@@ -8,47 +9,68 @@ export default class MainMenuScene extends Phaser.Scene {
   create() {
     const width = this.scale.width;
     const height = this.scale.height;
+    const { palette, identity } = gameData;
 
-    this.add.text(width / 2, height / 3 - 30, "ATTACK ON TITAN: ODM PROTOTYPE", {
+    this.cameras.main.setBackgroundColor(palette.background);
+
+    this.add.text(width / 2, height / 3 - 40, identity.title, {
       fontFamily: "monospace",
-      fontSize: "26px",
-      color: "#42d6c5",
+      fontSize: "56px",
+      color: palette.crimson,
       fontStyle: "bold"
     }).setOrigin(0.5);
 
-    this.add.text(width / 2, height / 2 - 20, 
-      "Misión: Elimina a todos los titanes geométricos\n" +
-      "(Cuadrados y Triángulos) usando tus cuchillas y ganchos.", {
-      fontFamily: "monospace",
-      fontSize: "14px",
-      color: "#dce9ee",
-      align: "center",
-      lineSpacing: 6
-    }).setOrigin(0.5);
-
-    const btnBg = this.add.rectangle(width / 2, height / 2 + 80, 220, 50, 0x42d6c5)
-      .setInteractive({ useHandCursor: true });
-
-    const btnText = this.add.text(width / 2, height / 2 + 80, "INICIAR MISIÓN", {
+    this.add.text(width / 2, height / 3 + 22, identity.tagline, {
       fontFamily: "monospace",
       fontSize: "16px",
-      color: "#17252b",
+      color: palette.bone,
+      fontStyle: "italic"
+    }).setOrigin(0.5);
+
+    this.add.text(
+      width / 2,
+      height / 2 + 10,
+      "Elimina todas las anomalías usando tus filos y brazos elásticos.",
+      {
+        fontFamily: "monospace",
+        fontSize: "15px",
+        color: palette.ash,
+        align: "center"
+      }
+    ).setOrigin(0.5);
+
+    const btnBg = this.add.rectangle(width / 2, height / 2 + 95, 240, 52, palette.crimsonHex)
+      .setInteractive({ useHandCursor: true });
+
+    const btnText = this.add.text(width / 2, height / 2 + 95, "INICIAR", {
+      fontFamily: "monospace",
+      fontSize: "18px",
+      color: palette.bone,
       fontStyle: "bold"
     }).setOrigin(0.5).setInteractive({ useHandCursor: true });
 
     const startGame = () => {
-      this.scene.start('GameScene');
+      this.registry.set("currentLevelIndex", 0);
+      this.registry.set("totalScore", 0);
+      this.registry.set("levelResults", []);
+      this.scene.start("GameScene", { levelIndex: 0 });
     };
 
-    const onHover = () => btnBg.setFillStyle(0x66eaff);
-    const onOut = () => btnBg.setFillStyle(0x42d6c5);
+    const onHover = () => {
+      btnBg.setFillStyle(palette.goldHex);
+      btnText.setColor(palette.background);
+    };
+    const onOut = () => {
+      btnBg.setFillStyle(palette.crimsonHex);
+      btnText.setColor(palette.bone);
+    };
 
-    btnBg.on('pointerover', onHover);
-    btnBg.on('pointerout', onOut);
-    btnBg.on('pointerdown', startGame);
+    btnBg.on("pointerover", onHover);
+    btnBg.on("pointerout", onOut);
+    btnBg.on("pointerdown", startGame);
 
-    btnText.on('pointerover', onHover);
-    btnText.on('pointerout', onOut);
-    btnText.on('pointerdown', startGame);
+    btnText.on("pointerover", onHover);
+    btnText.on("pointerout", onOut);
+    btnText.on("pointerdown", startGame);
   }
 }

@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import { gameData } from "../config/gameData.js";
 
 export default class GameOverScene extends Phaser.Scene {
   constructor() {
@@ -13,46 +14,55 @@ export default class GameOverScene extends Phaser.Scene {
   create() {
     const width = this.scale.width;
     const height = this.scale.height;
+    const { palette } = gameData;
 
-    const titleText = this.victory ? "¡VICTORIA: OBJETIVO COMPLETADO!" : "MISIÓN FALLIDA";
-    const titleColor = this.victory ? "#42d6c5" : "#ff5555";
+    this.cameras.main.setBackgroundColor(palette.background);
+
+    const titleText = this.victory ? "OBJETIVO COMPLETADO" : "RING HA CAÍDO";
+    const titleColor = this.victory ? palette.gold : palette.crimson;
 
     this.add.text(width / 2, height / 3, titleText, {
       fontFamily: "monospace",
-      fontSize: "24px",
+      fontSize: "32px",
       color: titleColor,
       fontStyle: "bold"
     }).setOrigin(0.5);
 
-    this.add.text(width / 2, height / 2 - 20, `Titanes eliminados: ${this.score}`, {
+    this.add.text(width / 2, height / 2 - 20, `Puntuación: ${this.score}`, {
       fontFamily: "monospace",
-      fontSize: "16px",
-      color: "#ffffff"
+      fontSize: "18px",
+      color: palette.bone
     }).setOrigin(0.5);
 
-    const btnBg = this.add.rectangle(width / 2, height / 2 + 80, 220, 50, 0x42d6c5)
+    const btnBg = this.add.rectangle(width / 2, height / 2 + 80, 240, 50, palette.crimsonHex)
       .setInteractive({ useHandCursor: true });
 
     const btnText = this.add.text(width / 2, height / 2 + 80, "VOLVER AL MENÚ", {
       fontFamily: "monospace",
       fontSize: "16px",
-      color: "#17252b",
+      color: palette.bone,
       fontStyle: "bold"
     }).setOrigin(0.5).setInteractive({ useHandCursor: true });
 
     const returnToMenu = () => {
-      this.scene.start('MainMenuScene');
+      this.scene.start("MainMenuScene");
     };
 
-    const onHover = () => btnBg.setFillStyle(0x66eaff);
-    const onOut = () => btnBg.setFillStyle(0x42d6c5);
+    const onHover = () => {
+      btnBg.setFillStyle(palette.goldHex);
+      btnText.setColor(palette.background);
+    };
+    const onOut = () => {
+      btnBg.setFillStyle(palette.crimsonHex);
+      btnText.setColor(palette.bone);
+    };
 
-    btnBg.on('pointerover', onHover);
-    btnBg.on('pointerout', onOut);
-    btnBg.on('pointerdown', returnToMenu);
+    btnBg.on("pointerover", onHover);
+    btnBg.on("pointerout", onOut);
+    btnBg.on("pointerdown", returnToMenu);
 
-    btnText.on('pointerover', onHover);
-    btnText.on('pointerout', onOut);
-    btnText.on('pointerdown', returnToMenu);
+    btnText.on("pointerover", onHover);
+    btnText.on("pointerout", onOut);
+    btnText.on("pointerdown", returnToMenu);
   }
 }

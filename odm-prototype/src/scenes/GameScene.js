@@ -1,6 +1,10 @@
 import Phaser from "phaser";
 import { movementConfig as cfg } from "../config/movementConfig.js";
+import { gameData } from "../config/gameData.js";
+import { levels } from "../config/levels.js";
 import Player from "../entities/Player.js";
+import CommonEnemy from "../entities/CommonEnemy.js";
+import IceEnemy from "../entities/IceEnemy.js";
 import Controls from "../input/Controls.js";
 import GrappleSystem from "../systems/GrappleSystem.js";
 
@@ -9,95 +13,71 @@ export default class GameScene extends Phaser.Scene {
     super("GameScene");
   }
 
+  init(data) {
+    const stored = this.registry.get("currentLevelIndex");
+    this.levelIndex = data?.levelIndex ?? (typeof stored === "number" ? stored : 0);
+    this.levelIndex = Phaser.Math.Clamp(this.levelIndex, 0, levels.length - 1);
+    this.registry.set("currentLevelIndex", this.levelIndex);
+    this.levelConfig = levels[this.levelIndex];
+  }
+
   create() {
-    this.cameras.main.setBackgroundColor("#17252b");
+    const { palette } = gameData;
+    const level = this.levelConfig;
+    this.cameras.main.setBackgroundColor(palette.background);
 
     this.physicsWorld = {
-      width: cfg.worldWidth,
-      height: cfg.worldHeight
+      width: level.worldWidth,
+      height: level.worldHeight
     };
 
     this.buildings = [];
     this.anchors = [];
-    this.titans = [];
-    this.totalTitansToKill = 0;
+    this.enemies = [];
+    this.projectiles = [];
+    this.totalEnemies = 0;
+    this.levelScore = 0;
+    this.elapsedTime = 0;
+    this.clueCollected = !level.memoryClue;
+    this.clueSprite = null;
+    this.goalGraphics = null;
 
-    this.drawWorld();
-    this.spawnTitans();
+    this.drawWorld(level);
+    this.structureHighlight = this.add.graphics().setDepth(2);
+    this.spawnEnemies(level);
+    this.spawnMemoryClue(level);
+    this.createGoalZone(level);
 
-    this.player = new Player(this, 500, 500);
+    this.player = new Player(this, level.spawn.x, level.spawn.y);
     this.controls = new Controls(this);
     this.grappleSystem = new GrappleSystem(this, this.player);
 
-    // Tecla de ataque con cuchillas (Espacio)
     this.spaceKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
 
-    this.cameras.main.setBounds(0, 0, cfg.worldWidth, cfg.worldHeight);
-    this.cameras.main.startFollow(this.player.body, true, 0.08, 0.08);
+    this.cameras.main.setBounds(0, 0, level.worldWidth, level.worldHeight);
+    this.cameras.main.startFollow(this.player.body, true, 0.1, 0.1);
 
-    this.hud = this.add.text(16, 16, "", {
-      fontFamily: "monospace",
-      fontSize: "15px",
-      color: "#ffffff",
-      backgroundColor: "#102027dd",
-      padding: { x: 10, y: 8 },
-      lineSpacing: 5
-    })
-      .setScrollFactor(0)
-      .setDepth(100);
-
-    this.add.text(16, 125,
-      "WASD: mover | SHIFT: impulso\n" +
-      "Clic izq./der.: enganchar\n" +
-      "Q / E: soltar cables\n" +
-      "ESPACIO: Atacar con cuchillas",
-      {
-        fontFamily: "monospace",
-        fontSize: "13px",
-        color: "#dce9ee",
-        backgroundColor: "#102027cc",
-        padding: { x: 8, y: 6 },
-        lineSpacing: 4
-      }
-    ).setScrollFactor(0).setDepth(100);
+    this.createHud();
+    this.createReticle();
+    this.events.once("shutdown", () => this.shutdown());
   }
 
-  drawWorld() {
+  drawWorld(level) {
+    const { palette } = gameData;
     const background = this.add.graphics();
 
-    background.fillStyle(0x263b3d, 1);
-    background.fillRect(0, 0, cfg.worldWidth, cfg.worldHeight);
+    background.fillStyle(palette.backgroundHex, 1);
+    background.fillRect(0, 0, level.worldWidth, level.worldHeight);
 
-    background.lineStyle(1, 0x3a5151, 0.4);
-    for (let x = 0; x <= cfg.worldWidth; x += 80) {
-      background.lineBetween(x, 0, x, cfg.worldHeight);
+    background.lineStyle(1, palette.ashHex, 0.14);
+    for (let x = 0; x <= level.worldWidth; x += 80) {
+      background.lineBetween(x, 0, x, level.worldHeight);
     }
-    for (let y = 0; y <= cfg.worldHeight; y += 80) {
-      background.lineBetween(0, y, cfg.worldWidth, y);
+    for (let y = 0; y <= level.worldHeight; y += 80) {
+      background.lineBetween(0, y, level.worldWidth, y);
     }
 
-    const layouts = [
-      [250, 250, 170, 150], [580, 210, 200, 170], [930, 330, 190, 240],
-      [1280, 240, 240, 160], [1650, 390, 200, 220], [2050, 260, 220, 180],
-      [350, 850, 240, 190], [760, 940, 190, 240], [1170, 800, 220, 180],
-      [1570, 960, 240, 200], [2000, 850, 200, 240], [530, 1400, 220, 180],
-      [1050, 1370, 250, 180], [1630, 1430, 200, 190], [2110, 1370, 180, 220]
-    ];
-
-    for (const [x, y, width, height] of layouts) {
-      const building = { x, y, width, height };
-      this.buildings.push(building);
-
-      const g = this.add.graphics();
-      g.fillStyle(0x000000, 0.18);
-      g.fillRoundedRect(x - width / 2 + 8, y - height / 2 + 8, width, height, 8);
-      g.fillStyle(0x66777c, 1);
-      g.fillRoundedRect(x - width / 2, y - height / 2, width, height, 8);
-      g.lineStyle(3, 0x9bafb2, 1);
-      g.strokeRoundedRect(x - width / 2, y - height / 2, width, height, 8);
-      g.fillStyle(0x34464a, 1);
-      g.fillRect(x - 15, y - 15, 30, 30);
-
+    for (const [x, y, width, height] of level.buildings) {
       const inset = 10;
       const corners = [
         [x - width / 2 + inset, y - height / 2 + inset],
@@ -106,67 +86,266 @@ export default class GameScene extends Phaser.Scene {
         [x + width / 2 - inset, y + height / 2 - inset]
       ];
 
+      this.buildings.push({ x, y, width, height, corners });
+
+      const g = this.add.graphics();
+      g.fillStyle(0x000000, 0.45);
+      g.fillRoundedRect(x - width / 2 + 8, y - height / 2 + 8, width, height, 8);
+      g.fillStyle(0x161417, 1);
+      g.fillRoundedRect(x - width / 2, y - height / 2, width, height, 8);
+      g.lineStyle(2, palette.ashHex, 0.55);
+      g.strokeRoundedRect(x - width / 2, y - height / 2, width, height, 8);
+      g.fillStyle(0x221f24, 1);
+      g.fillRect(x - 14, y - 14, 28, 28);
+
       for (const [ax, ay] of corners) {
         this.anchors.push({ x: ax, y: ay });
-        this.add.circle(ax, ay, 5, 0x66eaff).setStrokeStyle(2, 0xffffff);
+        this.add.circle(ax, ay, 4, palette.ashHex, 0.8)
+          .setStrokeStyle(1.5, palette.boneHex, 0.8);
       }
     }
 
     background.setDepth(-10);
   }
 
-  spawnTitans() {
-    // Posiciones predeterminadas para los titanes geométricos (cuadrados y triángulos)
-    const titanPositions = [
-      { x: 500, y: 150, type: 'square', size: 40 },
-      { x: 1200, y: 120, type: 'triangle', size: 45 },
-      { x: 1800, y: 200, type: 'square', size: 40 },
-      { x: 900, y: 700, type: 'triangle', size: 50 },
-      { x: 1700, y: 800, type: 'square', size: 40 },
-      { x: 1000, y: 1200, type: 'triangle', size: 45 }
-    ];
+  spawnEnemies(level) {
+    this.totalEnemies = level.enemies.length;
 
-    this.totalTitansToKill = titanPositions.length;
+    for (const s of level.enemies) {
+      const enemy = s.type === "ice"
+        ? new IceEnemy(this, s.x, s.y)
+        : new CommonEnemy(this, s.x, s.y);
+      this.enemies.push(enemy);
+    }
+  }
 
-    for (const pos of titanPositions) {
-      const graphics = this.add.graphics();
+  spawnMemoryClue(level) {
+    if (!level.memoryClue) return;
+    if (!this.textures.exists("memory-clue")) {
+      const { palette } = gameData;
+      const size = 36;
+      const c = size / 2;
+      const g = this.make.graphics({ x: 0, y: 0, add: false });
+      g.fillStyle(palette.goldHex, 0.95);
+      g.beginPath();
+      g.moveTo(c, 3);
+      g.lineTo(size - 3, c);
+      g.lineTo(c, size - 3);
+      g.lineTo(3, c);
+      g.closePath();
+      g.fillPath();
+      g.lineStyle(2, palette.boneHex, 1);
+      g.strokePath();
+      g.generateTexture("memory-clue", size, size);
+      g.destroy();
+    }
 
-      if (pos.type === 'square') {
-        // Titán Cuadrado (Rojo oscuro con borde brillante)
-        graphics.fillStyle(0xd9534f, 1);
-        graphics.fillRect(-pos.size / 2, -pos.size / 2, pos.size, pos.size);
-        graphics.lineStyle(2, 0xffffff, 1);
-        graphics.strokeRect(-pos.size / 2, -pos.size / 2, pos.size, pos.size);
-      } else {
-        // Titán Triángulo / Aberrante (Naranja con borde brillante)
-        graphics.fillStyle(0xf0ad4e, 1);
-        graphics.beginPath();
-        graphics.moveTo(0, -pos.size / 2);
-        graphics.lineTo(pos.size / 2, pos.size / 2);
-        graphics.lineTo(-pos.size / 2, pos.size / 2);
-        graphics.closePath();
-        graphics.fillPath();
-        graphics.lineStyle(2, 0xffffff, 1);
-        graphics.strokePath();
+    this.clueSprite = this.add
+      .sprite(level.memoryClue.x, level.memoryClue.y, "memory-clue")
+      .setDepth(7);
+
+    this.tweens.add({
+      targets: this.clueSprite,
+      scale: 1.18,
+      duration: 700,
+      yoyo: true,
+      repeat: -1
+    });
+  }
+
+  createGoalZone(level) {
+    if (!level.goalZone) return;
+    this.goalGraphics = this.add.graphics().setDepth(3);
+    this.drawGoalZone();
+  }
+
+  isGoalUnlocked(aliveCount) {
+    const level = this.levelConfig;
+    if (!this.clueCollected) return false;
+    if (level.requireAllEnemies && aliveCount > 0) return false;
+    return true;
+  }
+
+  drawGoalZone(aliveCount = this.enemies.filter((e) => e.alive).length) {
+    const gz = this.levelConfig.goalZone;
+    if (!gz || !this.goalGraphics) return;
+
+    const unlocked = this.isGoalUnlocked(aliveCount);
+    const color = unlocked ? gameData.palette.goldHex : gameData.palette.ashHex;
+
+    this.goalGraphics.clear();
+    this.goalGraphics.fillStyle(color, unlocked ? 0.2 : 0.08);
+    this.goalGraphics.fillCircle(gz.x, gz.y, gz.radius);
+    this.goalGraphics.lineStyle(3, color, unlocked ? 0.95 : 0.45);
+    this.goalGraphics.strokeCircle(gz.x, gz.y, gz.radius);
+    this.goalGraphics.lineStyle(1.5, gameData.palette.boneHex, unlocked ? 0.8 : 0.25);
+    this.goalGraphics.strokeCircle(gz.x, gz.y, gz.radius * 0.65);
+  }
+
+  createHud() {
+    const { palette } = gameData;
+    const width = this.scale.width;
+    const height = this.scale.height;
+
+    this.hudGraphics = this.add.graphics().setScrollFactor(0).setDepth(100);
+
+    this.hpLabel = this.add.text(20, 16, "VIDA", {
+      fontFamily: "monospace",
+      fontSize: "13px",
+      color: palette.bone,
+      fontStyle: "bold"
+    }).setScrollFactor(0).setDepth(101);
+
+    this.energyLabel = this.add.text(20, 44, "ENERGÍA", {
+      fontFamily: "monospace",
+      fontSize: "13px",
+      color: palette.bone,
+      fontStyle: "bold"
+    }).setScrollFactor(0).setDepth(101);
+
+    this.scoreText = this.add.text(20, 74, "PUNTOS: 0", {
+      fontFamily: "monospace",
+      fontSize: "16px",
+      color: palette.gold,
+      fontStyle: "bold"
+    }).setScrollFactor(0).setDepth(101);
+
+    this.objectiveText = this.add.text(width - 20, 18, "", {
+      fontFamily: "monospace",
+      fontSize: "15px",
+      color: palette.bone,
+      backgroundColor: "#0A0708cc",
+      padding: { x: 10, y: 6 }
+    }).setOrigin(1, 0).setScrollFactor(0).setDepth(101);
+
+    this.add.text(
+      width / 2,
+      height - 16,
+      "WASD: Mover | Shift: Esquiva | Clic Izq/Der: Brazos | Q/E: Soltar | Espacio: Filo",
+      {
+        fontFamily: "monospace",
+        fontSize: "13px",
+        color: palette.ash,
+        backgroundColor: "#0A0708cc",
+        padding: { x: 10, y: 4 }
+      }
+    ).setOrigin(0.5, 1).setScrollFactor(0).setDepth(101);
+  }
+
+  updateHud(aliveCount) {
+    const { palette } = gameData;
+    const barX = 96;
+    const barW = 200;
+    const barH = 14;
+
+    const hpRatio = Phaser.Math.Clamp(this.player.hp / this.player.maxHp, 0, 1);
+    const energyRatio = Phaser.Math.Clamp(this.player.energy / this.player.maxEnergy, 0, 1);
+
+    this.hudGraphics.clear();
+
+    // Fondo de panel superior izquierdo
+    this.hudGraphics.fillStyle(palette.backgroundHex, 0.8);
+    this.hudGraphics.fillRoundedRect(12, 10, 300, 92, 6);
+    this.hudGraphics.lineStyle(1, palette.ashHex, 0.35);
+    this.hudGraphics.strokeRoundedRect(12, 10, 300, 92, 6);
+
+    // Barra de vida
+    this.hudGraphics.fillStyle(0x1a1517, 1);
+    this.hudGraphics.fillRect(barX, 17, barW, barH);
+    this.hudGraphics.fillStyle(palette.crimsonHex, 1);
+    this.hudGraphics.fillRect(barX, 17, barW * hpRatio, barH);
+    this.hudGraphics.lineStyle(1, palette.ashHex, 0.8);
+    this.hudGraphics.strokeRect(barX, 17, barW, barH);
+
+    // Barra de energía
+    this.hudGraphics.fillStyle(0x1a1517, 1);
+    this.hudGraphics.fillRect(barX, 45, barW, barH);
+    this.hudGraphics.fillStyle(palette.goldHex, 1);
+    this.hudGraphics.fillRect(barX, 45, barW * energyRatio, barH);
+    this.hudGraphics.lineStyle(1, palette.ashHex, 0.8);
+    this.hudGraphics.strokeRect(barX, 45, barW, barH);
+
+    const totalScore = (this.registry.get("totalScore") || 0) + this.levelScore;
+    this.scoreText.setText(`PUNTOS: ${totalScore}`);
+
+    const killed = this.totalEnemies - aliveCount;
+    const level = this.levelConfig;
+    let progress = `Enemigos ${killed}/${this.totalEnemies}`;
+    if (level.memoryClue) {
+      progress = `Pista ${this.clueCollected ? "1/1" : "0/1"} | ${progress}`;
+    }
+    if (level.goalZone) {
+      progress += this.isGoalUnlocked(aliveCount) ? " | Meta activa" : " | Meta bloqueada";
+    }
+    this.objectiveText.setText(
+      `NIVEL ${level.id}: ${level.name}\n${level.objectiveText} (${progress})`
+    );
+  }
+
+  createReticle() {
+    if (!this.textures.exists("ring-reticle")) {
+      const { palette } = gameData;
+      const size = 28;
+      const c = size / 2;
+      const g = this.make.graphics({ x: 0, y: 0, add: false });
+
+      g.lineStyle(1.5, palette.boneHex, 0.9);
+      g.strokeCircle(c, c, 8);
+      g.lineStyle(1.5, palette.crimsonHex, 1);
+      g.lineBetween(c - 12, c, c - 5, c);
+      g.lineBetween(c + 5, c, c + 12, c);
+      g.lineBetween(c, c - 12, c, c - 5);
+      g.lineBetween(c, c + 5, c, c + 12);
+      g.fillStyle(palette.crimsonHex, 1);
+      g.fillCircle(c, c, 1.5);
+
+      g.generateTexture("ring-reticle", size, size);
+      g.destroy();
+    }
+
+    this.input.setDefaultCursor("none");
+    this.reticle = this.add.sprite(0, 0, "ring-reticle")
+      .setScrollFactor(0)
+      .setDepth(200);
+  }
+
+  updateStructureHighlights(mouseX, mouseY) {
+    const { palette, grapple } = gameData;
+    const range = cfg.grappleRange;
+    const tolerance = grapple.targetTolerance;
+
+    this.structureHighlight.clear();
+
+    for (const building of this.buildings) {
+      let highlighted = false;
+
+      for (const [ax, ay] of building.corners) {
+        const playerDist = Phaser.Math.Distance.Between(this.player.x, this.player.y, ax, ay);
+        const mouseDist = Phaser.Math.Distance.Between(mouseX, mouseY, ax, ay);
+
+        if (playerDist <= range && mouseDist <= tolerance) {
+          highlighted = true;
+          this.structureHighlight.fillStyle(palette.crimsonHex, 0.9);
+          this.structureHighlight.fillCircle(ax, ay, 6);
+        }
       }
 
-      graphics.x = pos.x;
-      graphics.y = pos.y;
-      graphics.setDepth(5);
-
-      const titan = {
-        x: pos.x,
-        y: pos.y,
-        graphic: graphics,
-        alive: true,
-        radius: pos.size / 2
-      };
-
-      this.titans.push(titan);
+      if (highlighted) {
+        this.structureHighlight.lineStyle(3, palette.crimsonHex, 0.95);
+        this.structureHighlight.strokeRoundedRect(
+          building.x - building.width / 2,
+          building.y - building.height / 2,
+          building.width,
+          building.height,
+          8
+        );
+      }
     }
   }
 
   update(time, delta) {
+    const dt = Math.min(delta / 1000, 0.033);
+    this.elapsedTime += dt;
     const input = this.controls.read();
 
     if (input.releaseLeft) {
@@ -178,57 +357,257 @@ export default class GameScene extends Phaser.Scene {
 
     this.player.updateMovement(input, delta);
     this.grappleSystem.update(delta);
+    this.updateStructureHighlights(input.mouseX, input.mouseY);
 
-    // Tecla de ataque con cuchillas (Espacio)
-    if (Phaser.Input.Keyboard.JustDown(this.spaceKey)) {
-      this.checkBladeAttack();
+    for (const enemy of this.enemies) {
+      if (enemy.alive) {
+        enemy.update(dt, this.player);
+      }
+    }
+    this.updateProjectiles(dt);
+    this.checkMemoryClue();
+
+    const pointer = this.input.activePointer;
+    if (this.reticle) {
+      this.reticle.setPosition(pointer.x, pointer.y);
     }
 
-    const aliveCount = this.titans.filter(t => t.alive).length;
+    if (Phaser.Input.Keyboard.JustDown(this.spaceKey)) {
+      this.performSpinAttack();
+    }
 
-    this.hud.setText([
-      `Velocidad: ${Math.round(this.player.getSpeed())}`,
-      `Cables activos: ${this.grappleSystem.getActiveCount()}/2`,
-      `Titanes restantes: ${aliveCount}/${this.totalTitansToKill}`
-    ]);
+    this.checkContactAttack();
 
-    // Condición de victoria
-    if (aliveCount === 0 && this.totalTitansToKill > 0) {
-      this.scene.start("GameOverScene", {
-        victory: true,
-        score: this.totalTitansToKill
-      });
+    if (this.player.hp <= 0) {
+      // Reinicia el nivel actual; conserva puntos de niveles previos en registry y descarta levelScore
+      this.scene.restart({ levelIndex: this.levelIndex });
+      return;
+    }
+
+    const aliveCount = this.enemies.filter((e) => e.alive).length;
+    this.drawGoalZone(aliveCount);
+    this.updateHud(aliveCount);
+
+    if (this.checkLevelComplete(aliveCount)) {
+      this.completeLevel(aliveCount);
     }
   }
 
-  checkBladeAttack() {
-    const attackRange = 70; // Rango de corte de las cuchillas
+  checkMemoryClue() {
+    if (this.clueCollected || !this.clueSprite) return;
+    const dist = Phaser.Math.Distance.Between(
+      this.player.x,
+      this.player.y,
+      this.clueSprite.x,
+      this.clueSprite.y
+    );
+    if (dist <= cfg.playerRadius + 22) {
+      this.clueCollected = true;
+      this.levelScore += 50;
+      this.clueSprite.destroy();
+      this.clueSprite = null;
+    }
+  }
 
-    for (const titan of this.titans) {
-      if (!titan.alive) continue;
+  checkLevelComplete(aliveCount) {
+    const level = this.levelConfig;
+    if (!this.isGoalUnlocked(aliveCount)) return false;
 
-      const dist = Phaser.Math.Distance.Between(this.player.x, this.player.y, titan.x, titan.y);
+    if (!level.goalZone) {
+      return aliveCount === 0;
+    }
 
-      if (dist <= attackRange) {
-        // ¡Titán eliminado! Destruimos el gráfico y marcamos como inactivo
-        titan.alive = false;
-        titan.graphic.destroy();
+    const distToGoal = Phaser.Math.Distance.Between(
+      this.player.x,
+      this.player.y,
+      level.goalZone.x,
+      level.goalZone.y
+    );
+    return distToGoal <= level.goalZone.radius;
+  }
 
-        // Efecto visual rápido de corte (círculo destellante)
-        const slashEffect = this.add.circle(titan.x, titan.y, 30, 0xffffff, 0.8).setDepth(20);
-        this.tweens.add({
-          targets: slashEffect,
-          scale: 2,
-          alpha: 0,
-          duration: 200,
-          onComplete: () => slashEffect.destroy()
-        });
-        break; // Corta un titán por pulsación de espacio
+  completeLevel(aliveCount) {
+    const level = this.levelConfig;
+    const killed = this.totalEnemies - aliveCount;
+    const enemyRatio = this.totalEnemies > 0 ? killed / this.totalEnemies : 1;
+
+    let objRatio = enemyRatio;
+    if (level.memoryClue) {
+      objRatio = 0.5 * (this.clueCollected ? 1 : 0) + 0.5 * enemyRatio;
+    }
+
+    const hpRatio = Phaser.Math.Clamp(this.player.hp / this.player.maxHp, 0, 1);
+    const timeRatio = Phaser.Math.Clamp(level.targetTime / Math.max(1, this.elapsedTime), 0, 1);
+    const percent = Math.round((0.4 * objRatio + 0.3 * hpRatio + 0.3 * timeRatio) * 100);
+
+    let rank = "D";
+    if (percent >= 90) rank = "S";
+    else if (percent >= 75) rank = "A";
+    else if (percent >= 60) rank = "B";
+    else if (percent >= 40) rank = "C";
+
+    const prevTotal = this.registry.get("totalScore") || 0;
+    const totalScore = prevTotal + this.levelScore;
+    this.registry.set("totalScore", totalScore);
+
+    const results = this.registry.get("levelResults") || [];
+    results.push({
+      levelName: level.name,
+      rank,
+      percent,
+      levelScore: this.levelScore,
+      time: this.elapsedTime
+    });
+    this.registry.set("levelResults", results);
+
+    this.scene.start("ResultScene", {
+      levelIndex: this.levelIndex,
+      rank,
+      percent,
+      levelScore: this.levelScore,
+      totalScore,
+      elapsedTime: this.elapsedTime,
+      targetTime: level.targetTime
+    });
+  }
+
+  damageEnemy(enemy, amount) {
+    const dealt = enemy.takeDamage(amount, this.player.x, this.player.y);
+    if (dealt > 0) {
+      this.player.gainEnergy(dealt * gameData.player.energyGainRatio);
+      if (!enemy.alive) {
+        this.levelScore += enemy.scoreValue;
+      }
+    }
+  }
+
+  checkContactAttack() {
+    const { damage, cooldownPerEnemy, minGrappleSpeed } = gameData.player.contactAttack;
+    const isStrikeActive =
+      this.player.isDodging() ||
+      this.grappleSystem.getActiveCount() > 0 ||
+      this.player.getSpeed() >= minGrappleSpeed;
+
+    if (!isStrikeActive) return;
+
+    for (const enemy of this.enemies) {
+      if (!enemy.alive || enemy.contactCooldown > 0) continue;
+
+      const dist = Phaser.Math.Distance.Between(
+        this.player.x,
+        this.player.y,
+        enemy.x,
+        enemy.y
+      );
+
+      if (dist <= enemy.radius + cfg.playerRadius + 4) {
+        enemy.contactCooldown = cooldownPerEnemy;
+        this.damageEnemy(enemy, damage);
+      }
+    }
+  }
+
+  performSpinAttack() {
+    const { radius, damage, energyCost } = gameData.player.spinAttack;
+    if (!this.player.consumeEnergy(energyCost)) return;
+
+    // Estela circular carmesí 360°
+    const ring = this.add.graphics({ x: this.player.x, y: this.player.y }).setDepth(20);
+    ring.lineStyle(6, gameData.palette.crimsonHex, 0.95);
+    ring.strokeCircle(0, 0, radius * 0.45);
+    ring.lineStyle(2, gameData.palette.boneHex, 0.7);
+    ring.strokeCircle(0, 0, radius * 0.35);
+
+    this.tweens.add({
+      targets: ring,
+      scale: 2.2,
+      alpha: 0,
+      duration: 240,
+      onComplete: () => ring.destroy()
+    });
+
+    for (const enemy of this.enemies) {
+      if (!enemy.alive) continue;
+
+      const dist = Phaser.Math.Distance.Between(
+        this.player.x,
+        this.player.y,
+        enemy.x,
+        enemy.y
+      );
+
+      if (dist <= radius + enemy.radius) {
+        this.damageEnemy(enemy, damage);
+      }
+    }
+  }
+
+  spawnIceProjectile(x, y, angle, enemyCfg) {
+    const g = this.add.graphics({ x, y }).setDepth(12);
+    g.fillStyle(gameData.palette.iceHex, 0.9);
+    g.fillCircle(0, 0, 7);
+    g.lineStyle(2, gameData.palette.boneHex, 1);
+    g.strokeCircle(0, 0, 7);
+
+    this.projectiles.push({
+      x,
+      y,
+      vx: Math.cos(angle) * enemyCfg.projectileSpeed,
+      vy: Math.sin(angle) * enemyCfg.projectileSpeed,
+      traveled: 0,
+      maxRange: enemyCfg.projectileRange,
+      damage: enemyCfg.projectileDamage,
+      slowDuration: enemyCfg.slowDuration,
+      slowMultiplier: enemyCfg.slowMultiplier,
+      graphic: g
+    });
+  }
+
+  updateProjectiles(dt) {
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      const stepX = p.vx * dt;
+      const stepY = p.vy * dt;
+      p.x += stepX;
+      p.y += stepY;
+      p.traveled += Math.hypot(stepX, stepY);
+      p.graphic.setPosition(p.x, p.y);
+
+      let remove = p.traveled >= p.maxRange;
+
+      if (!remove) {
+        for (const b of this.buildings) {
+          if (
+            p.x >= b.x - b.width / 2 &&
+            p.x <= b.x + b.width / 2 &&
+            p.y >= b.y - b.height / 2 &&
+            p.y <= b.y + b.height / 2
+          ) {
+            remove = true;
+            break;
+          }
+        }
+      }
+
+      if (!remove) {
+        const dist = Phaser.Math.Distance.Between(p.x, p.y, this.player.x, this.player.y);
+        if (dist <= cfg.playerRadius + 7) {
+          if (this.player.takeDamage(p.damage, p.x, p.y)) {
+            this.player.applySlow(p.slowDuration, p.slowMultiplier);
+          }
+          remove = true;
+        }
+      }
+
+      if (remove) {
+        p.graphic.destroy();
+        this.projectiles.splice(i, 1);
       }
     }
   }
 
   shutdown() {
+    this.input.setDefaultCursor("default");
     if (this.grappleSystem) {
       this.grappleSystem.destroy();
     }

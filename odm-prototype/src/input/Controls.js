@@ -9,7 +9,7 @@ export default class Controls {
       down: "S",
       left: "A",
       right: "D",
-      boost: "SHIFT",
+      dodge: "SHIFT",
       releaseLeft: "Q",
       releaseRight: "E"
     });
@@ -42,7 +42,7 @@ export default class Controls {
     return {
       x: Number(k.right.isDown) - Number(k.left.isDown),
       y: Number(k.down.isDown) - Number(k.up.isDown),
-      boost: k.boost.isDown,
+      dodge: Phaser.Input.Keyboard.JustDown(k.dodge),
 
       // Teclas para soltar cables
       releaseLeft: Phaser.Input.Keyboard.JustDown(k.releaseLeft),
